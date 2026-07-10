@@ -1,15 +1,19 @@
-"""Portfolio tracker page."""
+"""Portfolio tracker page — P&L dashboard + sector-wise exposure."""
 
 import streamlit as st
-import plotly.express as px
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import pandas as pd
+import yfinance as yf
 
 from src.portfolio import add_position, remove_position, get_portfolio_summary
 
 st.set_page_config(page_title="Portfolio", page_icon="💼", layout="wide")
+plt.style.use("dark_background")
 st.title("💼 Portfolio Tracker")
 
-# ── Add Position ─────────────────────────────────────────────────────────────
+# ── Add Position ──────────────────────────────────────────────────────────────
 with st.expander("➕ Add / Update Position"):
     c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
     new_ticker = c1.text_input("Ticker", placeholder="AAPL").upper().strip()
@@ -31,9 +35,8 @@ with st.expander("➖ Remove Position"):
             st.warning(f"{rm_ticker} not found in portfolio.")
         st.rerun()
 
-# ── Summary ───────────────────────────────────────────────────────────────────
+# ── Summary Table ─────────────────────────────────────────────────────────────
 st.subheader("Portfolio Summary")
-
 with st.spinner("Fetching current prices…"):
     summary = get_portfolio_summary()
 
@@ -41,12 +44,12 @@ if summary.empty:
     st.info("Your portfolio is empty. Add positions above to get started.")
     st.stop()
 
-# Style P&L column
+
 def color_pnl(val):
     if isinstance(val, (int, float)):
-        color = "green" if val >= 0 else "red"
-        return f"color: {color}"
+        return "color: limegreen" if val >= 0 else "color: salmon"
     return ""
+
 
 styled = summary.style.applymap(color_pnl, subset=["P&L ($)", "P&L (%)"])
 st.dataframe(styled, use_container_width=True)
@@ -54,7 +57,6 @@ st.dataframe(styled, use_container_width=True)
 # ── Portfolio Totals ──────────────────────────────────────────────────────────
 numeric_mv = pd.to_numeric(summary["Market Value"], errors="coerce")
 numeric_pnl = pd.to_numeric(summary["P&L ($)"], errors="coerce")
-
 total_value = numeric_mv.sum()
 total_pnl = numeric_pnl.sum()
 total_cost = (summary["Shares"] * summary["Avg Cost"]).sum()
@@ -65,19 +67,88 @@ col1.metric("Total Market Value", f"${total_value:,.2f}")
 col2.metric("Total P&L", f"${total_pnl:,.2f}", f"{total_pnl_pct:+.2f}%")
 col3.metric("Total Cost Basis", f"${total_cost:,.2f}")
 
-# ── Allocation Pie ────────────────────────────────────────────────────────────
-st.subheader("📊 Allocation")
+# ── Charts: Allocation + Sector Exposure ─────────────────────────────────────
 alloc_df = summary[["Ticker"]].copy()
 alloc_df["Market Value"] = numeric_mv
 alloc_df = alloc_df.dropna(subset=["Market Value"])
 
+# Fetch sector for each holding
+sector_map = {}
+for t in alloc_df["Ticker"]:
+    try:
+        info = yf.Ticker(t).info
+        sector_map[t] = info.get("sector") or "Unknown"
+    except Exception:
+        sector_map[t] = "Unknown"
+
+alloc_df["Sector"] = alloc_df["Ticker"].map(sector_map)
+sector_df = alloc_df.groupby("Sector")["Market Value"].sum().reset_index()
+
 if not alloc_df.empty:
-    fig = px.pie(
-        alloc_df,
-        names="Ticker",
-        values="Market Value",
-        hole=0.4,
-        template="plotly_dark",
+    chart_col1, chart_col2 = st.columns(2)
+
+    # — Allocation pie (by ticker) —
+    with chart_col1:
+        st.subheader("📊 Portfolio Allocation")
+        fig1, ax1 = plt.subplots(figsize=(6, 5), facecolor="#0e1117")
+        ax1.set_facecolor("#0e1117")
+        wedges, texts, autotexts = ax1.pie(
+            alloc_df["Market Value"],
+            labels=alloc_df["Ticker"],
+            autopct="%1.1f%%",
+            startangle=140,
+            wedgeprops=dict(width=0.6, edgecolor="#0e1117"),
+            textprops=dict(color="white", fontsize=10),
+        )
+        for at in autotexts:
+            at.set_fontsize(9)
+        ax1.set_title("Allocation by Holding", color="white", fontsize=13, pad=12)
+        fig1.tight_layout()
+        st.pyplot(fig1)
+        plt.close(fig1)
+
+    # — Sector exposure pie —
+    with chart_col2:
+        st.subheader("🏭 Sector-wise Exposure")
+        fig2, ax2 = plt.subplots(figsize=(6, 5), facecolor="#0e1117")
+        ax2.set_facecolor("#0e1117")
+        wedges2, texts2, autotexts2 = ax2.pie(
+            sector_df["Market Value"],
+            labels=sector_df["Sector"],
+            autopct="%1.1f%%",
+            startangle=140,
+            wedgeprops=dict(width=0.6, edgecolor="#0e1117"),
+            textprops=dict(color="white", fontsize=10),
+        )
+        for at in autotexts2:
+            at.set_fontsize(9)
+        ax2.set_title("Exposure by Sector", color="white", fontsize=13, pad=12)
+        fig2.tight_layout()
+        st.pyplot(fig2)
+        plt.close(fig2)
+
+    # — Sector bar chart —
+    st.subheader("📈 Sector Value Breakdown")
+    fig3, ax3 = plt.subplots(figsize=(10, 4), facecolor="#0e1117")
+    ax3.set_facecolor("#161b22")
+    bars = ax3.bar(
+        sector_df["Sector"],
+        sector_df["Market Value"],
+        color=plt.cm.tab10.colors[: len(sector_df)],
+        edgecolor="#0e1117",
+        width=0.5,
     )
-    fig.update_traces(textposition="inside", textinfo="percent+label")
-    st.plotly_chart(fig, use_container_width=True)
+    ax3.set_ylabel("Market Value ($)", color="white")
+    ax3.set_title("Market Value by Sector", color="white", fontsize=13)
+    ax3.tick_params(colors="white")
+    ax3.spines[:].set_color("#333")
+    for bar in bars:
+        ax3.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + total_value * 0.005,
+            f"${bar.get_height():,.0f}",
+            ha="center", va="bottom", color="white", fontsize=9,
+        )
+    fig3.tight_layout()
+    st.pyplot(fig3)
+    plt.close(fig3)

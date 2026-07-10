@@ -1,15 +1,19 @@
-# 📈 Stock Market Dashboard
+# 📈 Stock Market Portfolio Tracker & Analyzer
 
-A full-featured stock market analysis dashboard built with Python and Streamlit. Track portfolios, analyze technical indicators, and visualize real-time market data.
+A Python-based stock market analysis dashboard that fetches live data via the **yfinance API**, computes technical indicators, generates **buy/sell signals**, and displays a real-time **P&L dashboard** with portfolio allocation and sector-wise exposure charts.
+
+> **Tech Stack:** Python · Pandas · yfinance · Matplotlib · mplfinance · Streamlit
 
 ## Features
 
-- **Real-time Stock Data** — Fetch live quotes and historical price data via `yfinance`
-- **Technical Analysis** — SMA, EMA, RSI, MACD, Bollinger Bands
-- **Portfolio Tracker** — Add/remove positions, track P&L, view allocation pie chart
-- **Interactive Charts** — Candlestick charts with volume overlays (Plotly)
-- **Stock Screener** — Filter stocks by market cap, P/E ratio, volume, and more
-- **News Feed** — Latest news headlines for any ticker
+- **Live Stock Data** — Real-time quotes and OHLCV history via yfinance API
+- **Technical Indicators** — SMA, EMA, RSI, MACD, Bollinger Bands (pandas-ta)
+- **Buy/Sell Signal Generation** — Signals from SMA crossovers (Golden/Death Cross), RSI overbought/oversold, and MACD crossovers
+- **Portfolio P&L Dashboard** — Track positions, cost basis, market value, and unrealised P&L
+- **Portfolio Allocation Chart** — Matplotlib pie chart by holding
+- **Sector-wise Exposure** — Matplotlib pie + bar charts showing portfolio split by GICS sector
+- **Stock Screener** — Filter large-cap stocks by P/E, market cap, dividend yield, and beta
+- **News Feed** — Latest headlines per ticker
 
 ## Tech Stack
 
@@ -17,7 +21,7 @@ A full-featured stock market analysis dashboard built with Python and Streamlit.
 |---|---|
 | UI | Streamlit |
 | Data | yfinance, pandas |
-| Charts | Plotly |
+| Charts | **Matplotlib**, mplfinance |
 | Analysis | pandas-ta |
 | Storage | JSON (local) |
 
@@ -47,29 +51,32 @@ Open your browser at `http://localhost:8501`
 
 ```
 stock-project/
-├── app.py                  # Streamlit entry point
+├── app.py                        # Home — candlestick chart + signals + news
 ├── requirements.txt
 ├── README.md
 ├── .gitignore
 ├── src/
-│   ├── __init__.py
-│   ├── data_fetcher.py     # yfinance wrappers
-│   ├── technical.py        # Technical indicator calculations
-│   ├── portfolio.py        # Portfolio management logic
-│   └── screener.py         # Stock screener
+│   ├── data_fetcher.py           # yfinance wrappers (quotes, history, news)
+│   ├── technical.py              # SMA, EMA, RSI, MACD, BB + signal generation
+│   ├── portfolio.py              # Portfolio CRUD + P&L calculation
+│   └── screener.py               # Stock screener with fundamental filters
 ├── pages/
-│   ├── 1_Portfolio.py
-│   ├── 2_Technical_Analysis.py
-│   └── 3_Screener.py
+│   ├── 1_Portfolio.py            # P&L dashboard + allocation + sector exposure
+│   ├── 2_Technical_Analysis.py   # 4-panel Matplotlib chart with signals
+│   └── 3_Screener.py             # Fundamental screener UI
 └── tests/
     ├── test_data_fetcher.py
     ├── test_technical.py
     └── test_portfolio.py
 ```
 
-## Screenshots
+## Signal Logic
 
-Run `streamlit run app.py` to see the live dashboard.
+| Signal | Trigger |
+|---|---|
+| 🟢 BUY | RSI < 30 (oversold) · MACD bullish crossover · Golden Cross (SMA20 > SMA50) |
+| 🔴 SELL | RSI > 70 (overbought) · MACD bearish crossover · Death Cross (SMA20 < SMA50) |
+| 🟡 HOLD | No trigger conditions met |
 
 ## License
 
